@@ -252,3 +252,38 @@ func parseCookies(value string) map[string]string {
 	}
 	return result
 }
+
+// LoginTLSClient 返回用于登录流程的浏览器指纹客户端。
+//
+// 与 TLSClient 的差异（P0 设计）：
+//   - 固定使用调用方指定的 Chrome profile，不再随机化 TLS 扩展顺序，
+//     否则每次连接 JA4 都会漂移，而真实 Chrome 的扩展顺序是固定的；
+//   - 使用独立缓存键，避免与 chatgpt.com 现有链路的客户端互相污染。
+func (s *ProxyService) LoginTLSClient(accountProxy string, profile profiles.ClientProfile, timeoutSeconds ...int) (tls_client.HttpClient, error) {
+	proxyURL, _ := s.proxy(accountProxy, false, true)
+	timeout := 90
+	if len(timeoutSeconds) > 0 && timeoutSeconds[0] > 0 {
+		timeout = timeoutSeconds[0]
+	}
+	key := "login|" + profile.GetClientHelloStr() + "|" + proxyURL + "|" + strconv.Itoa(timeout)
+	s.clientMu.Lock()
+	defer s.clientMu.Unlock()
+	if client := s.tlsClient[key]; client != nil {
+		return client, nil
+	}
+	options := []tls_client.HttpClientOption{
+		tls_client.WithTimeoutSeconds(timeout),
+		tls_client.WithClientProfile(profile),
+		// 登录流程必须跨请求保持 cookie（oai-did / oai-sc / 会话），
+		// NewHttpClient 不会自动装 jar，必须显式传入。
+		tls_client.WithCookieJar(tls_client.NewCookieJar()),
+	}
+	if proxyURL != "" {
+		options = append(options, tls_client.WithProxyUrl(normalizeProxyURL(proxyURL)))
+	}
+	client, err := tls_client.NewHttpClient(tls_client.NewNoopLogger(), options...)
+	if err == nil {
+		s.tlsClient[key] = client
+	}
+	return client, err
+}

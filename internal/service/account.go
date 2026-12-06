@@ -330,7 +330,7 @@ func (s *AccountService) remoteInfo(ctx context.Context, token string) (reposito
 	if err != nil {
 		return repository.Account{}, err
 	}
-	remaining, resetAfter, err := chatgpt.NewOpenAIBackendAPI(active, item.Proxy, s.proxy, s.proxy.config).WithAccountID(item.AccountID).QuotaInfo(ctx)
+	remaining, resetAfter, err := chatgpt.NewOpenAIBackendAPI(active, item.Proxy, s.proxy, s.proxy.config).WithAccountID(item.AccountID).WithDevice(optionalString(item.DeviceID), optionalString(item.SessionID)).QuotaInfo(ctx)
 	if err != nil && invalidTokenError(err) {
 		refreshed, _ := s.refreshToken(ctx, item, true)
 		if refreshed != active {
@@ -338,7 +338,7 @@ func (s *AccountService) remoteInfo(ctx context.Context, token string) (reposito
 			if err != nil {
 				return repository.Account{}, err
 			}
-			remaining, resetAfter, err = chatgpt.NewOpenAIBackendAPI(refreshed, item.Proxy, s.proxy, s.proxy.config).WithAccountID(item.AccountID).QuotaInfo(ctx)
+			remaining, resetAfter, err = chatgpt.NewOpenAIBackendAPI(refreshed, item.Proxy, s.proxy, s.proxy.config).WithAccountID(item.AccountID).WithDevice(optionalString(item.DeviceID), optionalString(item.SessionID)).QuotaInfo(ctx)
 			active = refreshed
 		}
 	}
@@ -391,6 +391,13 @@ func tokenID(token string) string {
 	return token[:6] + "..." + token[len(token)-4:]
 }
 func stringPointer(value string) *string { return &value }
+
+func optionalString(value *string) string {
+	if value == nil {
+		return ""
+	}
+	return *value
+}
 
 func (s *AccountService) recordRefreshError(ctx context.Context, token string, message string) {
 	s.repo.UpdateAccount(ctx, tokenEmail(token), map[string]any{"last_error": message})
@@ -469,6 +476,15 @@ func mergeImportedAccount(current repository.Account, incoming repository.Accoun
 	}
 	if incoming.Quota == 0 {
 		incoming.Quota = current.Quota
+	}
+	if incoming.DeviceID == nil {
+		incoming.DeviceID = current.DeviceID
+	}
+	if incoming.SessionID == nil {
+		incoming.SessionID = current.SessionID
+	}
+	if incoming.FPProfile == nil {
+		incoming.FPProfile = current.FPProfile
 	}
 	if incoming.Proxy == "" {
 		incoming.Proxy = current.Proxy

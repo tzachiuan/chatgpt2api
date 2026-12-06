@@ -22,6 +22,9 @@ type Account struct {
 	Status        string  `gorm:"size:32;not null;default:正常"`
 	Quota         int     `gorm:"not null;default:0"`
 	Proxy         string  `gorm:"type:text;not null"`
+	DeviceID      *string `gorm:"size:64"` // 账号级 oai-did，登录与上游请求共用
+	SessionID     *string `gorm:"size:64"` // 账号级 oai-session-id
+	FPProfile     *string `gorm:"size:32"` // 账号级浏览器指纹档位（P2 开启时记录）
 	Remaining     int     `gorm:"not null;default:0"`
 	ResetAfter    *string `gorm:"size:64"`
 	Success       int     `gorm:"not null;default:0"`

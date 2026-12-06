@@ -1021,12 +1021,14 @@ Alpine.data("accounts", () => {
     status: "",
     loading: true,
     selected: [],
-    busy: "",
+    busy: false,
     models: { open: false, loading: false, items: [] },
     detail: null,
     detailTab: "info",
     edit: { open: false, account: null, status: "", proxy: "", saving: false, testing: false },
-    imp: { open: false, method: "menu", tokens: "", session: "", codex: "", email: "", oauth: null, callback: "", starting: false, submitting: false },
+    imp: { open: false, method: "menu", tokens: "", session: "", codex: "", email: "", emailText: "", oauth: null, callback: "", starting: false, submitting: false },
+    emailImport: { running: false, done: 0, total: 0, success: 0, failed: 0, results: [] },
+    pending: { open: false, items: [], count: 0, loading: false, busy: false },
 
     pools: null,
     servers: null,
@@ -1037,6 +1039,7 @@ Alpine.data("accounts", () => {
 
     init() {
       this.loadAccounts();
+      this.loadPending(true);
       this.$watch("tab", (tab) => {
         Object.values(timers).forEach(clearTimeout);
         tab === "accounts" ? this.loadAccounts() : this.loadSources(tab);
@@ -1106,7 +1109,7 @@ Alpine.data("accounts", () => {
       } catch (error) {
         toast(error.message);
       } finally {
-        this.busy = "";
+        this.busy = false;
       }
     },
 
@@ -1119,7 +1122,7 @@ Alpine.data("accounts", () => {
       } catch (error) {
         toast(error.message);
       } finally {
-        this.busy = "";
+        this.busy = false;
       }
     },
 
@@ -1131,7 +1134,7 @@ Alpine.data("accounts", () => {
       } catch (error) {
         toast(error.message);
       } finally {
-        this.busy = "";
+        this.busy = false;
       }
     },
 
@@ -1178,7 +1181,7 @@ Alpine.data("accounts", () => {
 
     /* ---------- 导入 ---------- */
     get importTitle() {
-      return { menu: "导入账号", oauth: "登录已有账号", token: "导入 Access Token", session: "导入 Session JSON", codex: "导入 Codex 认证 JSON", files: "导入账号 JSON 文件" }[this.imp.method];
+      return { menu: "导入账号", oauth: "登录已有账号", token: "导入 Access Token", session: "导入 Session JSON", codex: "导入 Codex 认证 JSON", files: "导入账号 JSON 文件", email: "邮箱批量授权" }[this.imp.method];
     },
 
     get tokenList() {
@@ -1186,7 +1189,8 @@ Alpine.data("accounts", () => {
     },
 
     openImport() {
-      this.imp = { open: true, method: "menu", tokens: "", session: "", codex: "", email: "", oauth: null, callback: "", starting: false, submitting: false };
+      this.imp = { open: true, method: "menu", tokens: "", session: "", codex: "", email: "", emailText: "", oauth: null, callback: "", starting: false, submitting: false };
+      this.emailImport = { running: false, done: 0, total: 0, success: 0, failed: 0, results: [] };
     },
 
     gotoSource(tab) {
@@ -1217,6 +1221,106 @@ Alpine.data("accounts", () => {
         return this.submitImport("/api/accounts/oauth/finish", { session_id: this.imp.oauth.session_id, callback: this.imp.callback });
       } catch (error) {
         toast(`内容格式不正确：${error.message}`);
+      }
+    },
+
+    get emailLineCount() {
+      return this.imp.emailText.split(/\r?\n/).filter((line) => line.trim()).length;
+    },
+
+    async readEmailTxt(event) {
+      const file = event.target.files[0];
+      event.target.value = "";
+      if (!file) return;
+      this.imp.emailText = (await file.text()).trim();
+    },
+
+    async startEmailImport() {
+      const lines = this.imp.emailText.split(/\r?\n/).map((line) => line.trim()).filter(Boolean);
+      if (!lines.length) return toast("请先粘贴待导入的账号文本");
+      this.emailImport = { running: true, done: 0, total: lines.length, success: 0, failed: 0, results: [] };
+      try {
+        for (let start = 0; start < lines.length; start += 5) {
+          const chunk = lines.slice(start, start + 5);
+          let data;
+          try {
+            data = await api("/api/accounts/import-email", { method: "POST", body: { text: chunk.join("\n") } });
+          } catch (error) {
+            chunk.forEach((line, index) => this.emailImport.results.push({ line: start + index + 1, email: "—", ok: false, error: error.message }));
+            this.emailImport.failed += chunk.length;
+            this.emailImport.done = Math.min(this.emailImport.total, start + chunk.length);
+            if (this.emailImport.failed >= 5) break;
+            continue;
+          }
+          (data.results || []).forEach((row) => this.emailImport.results.push({ ...row, line: start + (row.line || 0) }));
+          this.emailImport.success += data.success || 0;
+          this.emailImport.failed += data.failed || 0;
+          this.emailImport.done = Math.min(this.emailImport.total, start + chunk.length);
+        }
+        toast(`导入完成：成功 ${this.emailImport.success}，失败 ${this.emailImport.failed}`, this.emailImport.failed ? "error" : "info");
+        await this.loadAccounts();
+        await this.loadPending(true);
+      } finally {
+        this.emailImport.running = false;
+      }
+    },
+
+    /* ---------- 待授权 ---------- */
+    async loadPending(silent = false) {
+      this.pending.loading = !silent;
+      try {
+        const data = await api("/api/accounts/pending");
+        this.pending.items = data.items || [];
+        this.pending.count = data.count || 0;
+      } catch (error) {
+        if (!silent) toast(error.message);
+      } finally {
+        this.pending.loading = false;
+      }
+    },
+
+    async openPending() {
+      this.pending.open = true;
+      await this.loadPending();
+    },
+
+    async authorizePending(id) {
+      this.pending.busy = true;
+      try {
+        const data = await api("/api/accounts/pending/authorize", { method: "POST", body: { id } });
+        toast(`重试完成：成功 ${data.success}，失败 ${data.failed}`, data.failed ? "error" : "info");
+        await this.loadPending(true);
+        await this.loadAccounts();
+      } catch (error) {
+        toast(error.message);
+      } finally {
+        this.pending.busy = false;
+      }
+    },
+
+    async authorizeAllPending() {
+      this.pending.busy = true;
+      try {
+        const data = await api("/api/accounts/pending/authorize", { method: "POST", body: { all: true } });
+        toast(`全部重试完成：成功 ${data.success}，失败 ${data.failed}`, data.failed ? "error" : "info");
+        await this.loadPending(true);
+        await this.loadAccounts();
+      } catch (error) {
+        toast(error.message);
+      } finally {
+        this.pending.busy = false;
+      }
+    },
+
+    async deletePending(id) {
+      this.pending.busy = true;
+      try {
+        await api(`/api/accounts/pending/${id}`, { method: "DELETE" });
+        await this.loadPending(true);
+      } catch (error) {
+        toast(error.message);
+      } finally {
+        this.pending.busy = false;
       }
     },
 
@@ -1490,7 +1594,7 @@ Alpine.data("gallery", () => ({
   items: [],
   storage: null,
   loading: true,
-  busy: "",
+  busy: false,
   range: [],
   view: "card",
   page: 1,
@@ -1546,7 +1650,7 @@ Alpine.data("gallery", () => ({
     } catch (error) {
       toast(error.message);
     } finally {
-      this.busy = "";
+      this.busy = false;
     }
   },
 
@@ -1729,7 +1833,7 @@ Alpine.data("settings", () => ({
   tab: "global",
   config: null,
   saved: null,
-  busy: "",
+  busy: false,
   targetUrl: "https://chatgpt.com",
   results: {},
   onOff: [[true, "开启"], [false, "关闭"]],
@@ -1770,7 +1874,7 @@ Alpine.data("settings", () => ({
     } catch (error) {
       toast(error.message);
     } finally {
-      this.busy = "";
+      this.busy = false;
     }
   },
 

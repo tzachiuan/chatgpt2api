@@ -13,22 +13,23 @@ import (
 )
 
 type Config struct {
-	APIKey         string          `yaml:"api-key" json:"-"`
-	DatabaseURL    string          `yaml:"-" json:"-"`
-	BaseURL        string          `yaml:"base_url" json:"base_url"`
-	Proxy          string          `yaml:"proxy" json:"proxy"`
-	SystemPrompt   string          `yaml:"global_system_prompt" json:"global_system_prompt"`
-	DefaultModel   string          `yaml:"default_upstream_model_name" json:"default_upstream_model_name"`
-	ThinkingEffort string          `yaml:"default_thinking_effort" json:"default_thinking_effort"`
-	ImageModelName string          `yaml:"image_model_name" json:"image_model_name"`
-	Account        AccountSettings `yaml:"account" json:"account"`
-	Image          ImageSettings   `yaml:"image" json:"image"`
-	ProxyRuntime   ProxyRuntime    `yaml:"proxy_runtime" json:"proxy_runtime"`
-	Cache          CacheSettings   `yaml:"chat_completion_cache" json:"chat_completion_cache"`
-	MaxUploadMB    int64           `yaml:"max_upload_mb" json:"max_upload_mb"`
-	Port           string          `yaml:"-" json:"-"`
-	Bind           string          `yaml:"-" json:"-"`
-	Version        string          `yaml:"-" json:"-"`
+	APIKey         string              `yaml:"api-key" json:"-"`
+	DatabaseURL    string              `yaml:"-" json:"-"`
+	BaseURL        string              `yaml:"base_url" json:"base_url"`
+	Proxy          string              `yaml:"proxy" json:"proxy"`
+	SystemPrompt   string              `yaml:"global_system_prompt" json:"global_system_prompt"`
+	DefaultModel   string              `yaml:"default_upstream_model_name" json:"default_upstream_model_name"`
+	ThinkingEffort string              `yaml:"default_thinking_effort" json:"default_thinking_effort"`
+	ImageModelName string              `yaml:"image_model_name" json:"image_model_name"`
+	Account        AccountSettings     `yaml:"account" json:"account"`
+	Image          ImageSettings       `yaml:"image" json:"image"`
+	ProxyRuntime   ProxyRuntime        `yaml:"proxy_runtime" json:"proxy_runtime"`
+	Cache          CacheSettings       `yaml:"chat_completion_cache" json:"chat_completion_cache"`
+	MaxUploadMB    int64               `yaml:"max_upload_mb" json:"max_upload_mb"`
+	EmailImport    EmailImportSettings `yaml:"email_import" json:"email_import"`
+	Port           string              `yaml:"-" json:"-"`
+	Bind           string              `yaml:"-" json:"-"`
+	Version        string              `yaml:"-" json:"-"`
 	path           string
 	raw            map[string]any
 	mu             sync.RWMutex
@@ -36,6 +37,16 @@ type Config struct {
 
 // 未配置对外生图模型名称时使用的名称
 const defaultImageModelName = "gpt-image-2.6"
+
+// EmailImportSettings 控制邮箱批量导入的节奏、上限与指纹策略。
+type EmailImportSettings struct {
+	BatchMax          int    `yaml:"batch_max" json:"batch_max"`
+	StopAfterFailures int    `yaml:"stop_after_failures" json:"stop_after_failures"`
+	IntervalMS        int    `yaml:"interval_ms" json:"interval_ms"`
+	VaultMax          int    `yaml:"vault_max" json:"vault_max"`
+	PerAccountProfile bool   `yaml:"per_account_profile" json:"per_account_profile"`
+	VaultFile         string `yaml:"vault_file" json:"vault_file"`
+}
 
 type AccountSettings struct {
 	RefreshIntervalMinute int  `yaml:"refresh_interval_minute" json:"refresh_interval_minute"`
@@ -99,7 +110,7 @@ func Load(path string) (*Config, error) {
 	if err != nil && !errors.Is(err, os.ErrNotExist) {
 		return nil, err
 	}
-	cfg := &Config{DefaultModel: "auto", ThinkingEffort: "auto", MaxUploadMB: 50, Port: "3000", Version: "0.0.0", path: path, raw: map[string]any{}, Account: AccountSettings{RefreshIntervalMinute: 5, AutoRemoveInvalid: true}, Image: ImageSettings{RetentionDays: 30, PollTimeoutSeconds: 300, PollIntervalSeconds: 5, PollInitialWaitSeconds: 10, AccountConcurrency: 3, AccountRetries: 2, CodexModel: "gpt-6-luna", CodexImageModel: "gpt-image-2.6", MinFreeMB: 500, Storage: ImageStorage{Mode: "local", WebDAVRootPath: "chatgpt2api/images"}}, Cache: CacheSettings{Enabled: true, TTLSeconds: 60, MaxEntries: 256, StreamCache: true, NormalizeMessages: true, DropAdjacentDuplicates: true}}
+	cfg := &Config{DefaultModel: "auto", ThinkingEffort: "auto", MaxUploadMB: 50, Port: "3000", Version: "0.0.0", path: path, raw: map[string]any{}, Account: AccountSettings{RefreshIntervalMinute: 5, AutoRemoveInvalid: true}, Image: ImageSettings{RetentionDays: 30, PollTimeoutSeconds: 300, PollIntervalSeconds: 5, PollInitialWaitSeconds: 10, AccountConcurrency: 3, AccountRetries: 2, CodexModel: "gpt-6-luna", CodexImageModel: "gpt-image-2.6", MinFreeMB: 500, Storage: ImageStorage{Mode: "local", WebDAVRootPath: "chatgpt2api/images"}}, Cache: CacheSettings{Enabled: true, TTLSeconds: 60, MaxEntries: 256, StreamCache: true, NormalizeMessages: true, DropAdjacentDuplicates: true}, EmailImport: EmailImportSettings{BatchMax: 100, StopAfterFailures: 5, IntervalMS: 1200, VaultMax: 2000}}
 	if len(data) > 0 {
 		if err := yaml.Unmarshal(data, cfg); err != nil {
 			return nil, err
@@ -120,6 +131,9 @@ func Load(path string) (*Config, error) {
 	}
 	if value := os.Getenv("PORT"); value != "" {
 		cfg.Port = value
+	}
+	if value := strings.TrimSpace(os.Getenv("EMAIL_IMPORT_PER_ACCOUNT_PROFILE")); value != "" {
+		cfg.EmailImport.PerAccountProfile = value == "1" || strings.EqualFold(value, "true") || strings.EqualFold(value, "yes")
 	}
 	// 监听地址。默认空 = 监听全部网卡(0.0.0.0)，与历史行为一致。
 	// 需要收紧到回环时设 BIND_ADDR=127.0.0.1；端口仍由 PORT 决定，不要写进 BIND_ADDR。
@@ -292,4 +306,3 @@ func preserveClearance(current any, incoming any) any {
 	delete(clearance, "has_cf_clearance")
 	return next
 }
-

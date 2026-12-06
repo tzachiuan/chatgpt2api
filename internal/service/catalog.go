@@ -110,7 +110,7 @@ func (s *CatalogService) fetch(ctx context.Context, accounts []repository.Accoun
 		if err != nil {
 			continue
 		}
-		items, err := chatgpt.NewOpenAIBackendAPI(token, current.Proxy, s.proxy, s.config).WithAccountID(current.AccountID).ListModels(ctx)
+		items, err := chatgpt.NewOpenAIBackendAPI(token, current.Proxy, s.proxy, s.config).WithAccountID(current.AccountID).WithDevice(optionalString(current.DeviceID), optionalString(current.SessionID)).ListModels(ctx)
 		if err != nil {
 			continue
 		}

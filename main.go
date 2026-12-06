@@ -7,6 +7,8 @@ import (
 	"net"
 	"net/http"
 	"os/signal"
+	"path/filepath"
+	"strings"
 	"syscall"
 	"time"
 
@@ -31,6 +33,21 @@ func main() {
 	defer repo.Close()
 	proxyService := service.NewProxyService(cfg)
 	accountService := service.NewAccountService(repo, proxyService)
+	vaultPath := strings.TrimSpace(cfg.EmailImport.VaultFile)
+	if vaultPath == "" {
+		vaultPath = filepath.Join("data", "pending-credentials.enc.json")
+	}
+	credentialVault, err := service.NewCredentialVault(vaultPath, cfg.APIKey)
+	if err != nil {
+		log.Fatal(err)
+	}
+	credentialLogin := service.NewCredLoginService(proxyService, cfg.EmailImport.PerAccountProfile)
+	emailImportService := service.NewEmailImportService(accountService, credentialLogin, credentialVault, repo, service.EmailImportOptions{
+		BatchMax:          cfg.EmailImport.BatchMax,
+		StopAfterFailures: cfg.EmailImport.StopAfterFailures,
+		Interval:          time.Duration(cfg.EmailImport.IntervalMS) * time.Millisecond,
+		VaultMax:          cfg.EmailImport.VaultMax,
+	})
 	imageService := service.NewImageService(repo, cfg)
 	logService := service.NewLogService(repo)
 	conversationService := service.NewConversationService(repo)
@@ -58,6 +75,7 @@ func main() {
 	systemHandler.RegisterRoutes(admin)
 	handler.NewOAuthHandler(service.NewOAuthService(proxyService), accountService).RegisterRoutes(admin)
 	handler.NewSourceHandler(service.NewSourceService(repo, accountService, proxyService)).RegisterRoutes(admin)
+	handler.NewEmailImportHandler(emailImportService).RegisterRoutes(admin)
 	imageHandler.RegisterRoutes(admin)
 	handler.NewLogHandler(logService).RegisterRoutes(admin)
 	handler.NewOverviewHandler(service.NewOverviewService(repo)).RegisterRoutes(admin)

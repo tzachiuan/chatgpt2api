@@ -67,6 +67,18 @@ func NewOpenAIBackendAPI(token string, accountProxy string, proxy ClientProvider
 	return &OpenAIBackendAPI{baseURL: chatGPTBaseURL, accessToken: token, accountProxy: accountProxy, proxy: proxy, options: options, deviceID: uuid.NewString(), sessionID: uuid.NewString(), build: defaultBuildNumber, version: defaultDataBuild}
 }
 
+// WithDevice 设置账号级设备标识（oai-did / oai-session-id）。
+// 空值保持构造时的随机值，兼容未持久化设备标识的历史账号。
+func (u *OpenAIBackendAPI) WithDevice(deviceID, sessionID string) *OpenAIBackendAPI {
+	if value := strings.TrimSpace(deviceID); value != "" {
+		u.deviceID = value
+	}
+	if value := strings.TrimSpace(sessionID); value != "" {
+		u.sessionID = value
+	}
+	return u
+}
+
 // WithAccountID 设置 ChatGPT-Account-ID；网页端在账号有 account id 时会带上该头。
 func (u *OpenAIBackendAPI) WithAccountID(accountID string) *OpenAIBackendAPI {
 	u.accountID = accountID

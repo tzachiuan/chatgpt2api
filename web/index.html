@@ -515,6 +515,7 @@
           <button type="button" class="btn btn-sm" :disabled="busy === 'quota' || !summary?.total" @click="queryAll()"><ui-icon name="coins" class="icon-sm" x-show="busy !== 'quota'"></ui-icon><span class="loading loading-spinner loading-xs" x-show="busy === 'quota'"></span>查询全部额度</button>
           <button type="button" class="btn btn-sm" :disabled="loading" @click="loadAccounts()"><ui-icon name="refresh-cw" class="icon-sm" :class="{ spin: loading }"></ui-icon>刷新</button>
           <button type="button" class="btn btn-sm btn-primary" @click="openImport()"><ui-icon name="upload" class="icon-sm"></ui-icon>导入</button>
+          <button type="button" class="btn btn-sm" @click="openPending()"><ui-icon name="clock-3" class="icon-sm"></ui-icon>待授权<span class="num" x-show="pending.count" x-text="pending.count"></span></button>
         </div>
         <div class="row" x-show="tab !== 'accounts'" x-cloak>
           <button type="button" class="btn btn-sm btn-primary" @click="openSourceForm()"><ui-icon name="plus" class="icon-sm"></ui-icon>添加连接</button>
@@ -761,6 +762,7 @@
               { method: 'files', icon: 'files', title: '账号 JSON 文件', text: '支持单个账号、账号数组和 CPA 文件，可多选' },
               { method: 'cpa', icon: 'cloud', title: '从 CPA 导入', text: '从已连接的 CPA 服务选择账号' },
               { method: 'sub2api', icon: 'server-cog', title: '从 Sub2API 导入', text: '从已连接的 Sub2API 服务选择账号' },
+              { method: 'email', icon: 'mail', title: '邮箱批量授权', text: '邮箱、密码、2FA 密钥，可选第四段（邮箱链接或 Token），自动登录入池' },
             ]" :key="option.method">
               <button type="button" class="option-card" @click="['cpa', 'sub2api'].includes(option.method) ? gotoSource(option.method) : imp.method = option.method">
                 <ui-icon :name="option.icon"></ui-icon>
@@ -835,6 +837,40 @@
             </div>
           </template>
 
+          <template x-if="imp.method === 'email'">
+            <div class="vstack">
+              <div class="field">
+                <div class="row row-between">
+                  <label class="field-label" for="import-email">邮箱批量授权<span class="text-subtle num" x-text="`${emailLineCount} 行`"></span></label>
+                  <button type="button" class="btn btn-ghost btn-xs" @click="$refs.emailTxt.click()"><ui-icon name="file-text" class="icon-sm"></ui-icon>读取 TXT</button>
+                </div>
+                <textarea id="import-email" class="textarea textarea-sm mono" rows="10" x-model="imp.emailText" placeholder="每行一个：邮箱、密码、2FA 密钥（四个连字符分隔）；可选第四段：https 邮箱链接或 access_token"></textarea>
+                <input type="file" accept=".txt,text/plain" hidden x-ref="emailTxt" @change="readEmailTxt($event)">
+                <span class="text-xs text-muted">第四段为有效 access_token 时直接复用，过期或无效会自动改用密码登录；失败的账号进入「待授权」，可稍后重试。</span>
+              </div>
+              <div class="vstack vstack-xs" x-show="emailImport.total">
+                <progress class="progress progress-primary" :value="emailImport.done" :max="emailImport.total"></progress>
+                <span class="text-xs" x-text="`进度 ${emailImport.done}/${emailImport.total}，成功 ${emailImport.success}，失败 ${emailImport.failed}`"></span>
+              </div>
+              <div class="overflow-auto" style="max-height: 240px" x-show="emailImport.results.length">
+                <table class="table table-sm">
+                  <thead><tr><th>行</th><th>邮箱</th><th>结果</th><th>来源</th><th>说明</th></tr></thead>
+                  <tbody>
+                    <template x-for="row in emailImport.results" :key="`${row.line}-${row.email}-${row.source || ''}-${row.error || ''}`">
+                      <tr>
+                        <td class="num" x-text="row.line"></td>
+                        <td class="mono" x-text="row.email"></td>
+                        <td><span class="badge badge-sm" :class="row.ok ? 'badge-success' : 'badge-error'" x-text="row.ok ? '成功' : '失败'"></span></td>
+                        <td x-text="row.source || '—'"></td>
+                        <td class="text-xs" x-text="row.error || row.detail || '—'"></td>
+                      </tr>
+                    </template>
+                  </tbody>
+                </table>
+              </div>
+            </div>
+          </template>
+
           <template x-if="imp.method === 'files'">
             <div class="empty">
               <ui-icon name="files"></ui-icon>
@@ -844,9 +880,49 @@
             </div>
           </template>
 
-          <div class="modal-action" x-show="['oauth', 'token', 'session', 'codex'].includes(imp.method)">
+          <div class="modal-action" x-show="['oauth', 'token', 'session', 'codex', 'email'].includes(imp.method)">
             <button type="button" class="btn btn-sm" @click="imp.open = false">取消</button>
-            <button type="button" class="btn btn-sm btn-primary" :disabled="imp.submitting || (imp.method === 'oauth' ? !imp.callback : imp.method === 'token' ? !tokenList.length : !imp[imp.method])" @click="importTyped()"><span class="loading loading-spinner loading-xs" x-show="imp.submitting"></span>导入</button>
+            <button type="button" class="btn btn-sm btn-primary" x-show="imp.method !== 'email'" :disabled="imp.submitting || (imp.method === 'oauth' ? !imp.callback : imp.method === 'token' ? !tokenList.length : !imp[imp.method])" @click="importTyped()"><span class="loading loading-spinner loading-xs" x-show="imp.submitting"></span>导入</button>
+            <button type="button" class="btn btn-sm btn-primary" x-show="imp.method === 'email'" :disabled="emailImport.running || !emailLineCount" @click="startEmailImport()"><span class="loading loading-spinner loading-xs" x-show="emailImport.running"></span><ui-icon name="key-round" class="icon-sm" x-show="!emailImport.running"></ui-icon>开始导入</button>
+          </div>
+        </div>
+        <form method="dialog" class="modal-backdrop"><button>关闭</button></form>
+      </dialog>
+
+      <!-- 待授权账号 -->
+      <dialog class="modal" x-effect="pending.open ? $el.showModal() : $el.close()" @close="pending.open = false">
+        <div class="modal-box vstack">
+          <div class="row modal-title">
+            <span>待授权账号</span>
+            <span class="text-subtle num" x-text="`${pending.count} 条`"></span>
+          </div>
+          <div class="empty" x-show="!pending.items.length">
+            <ui-icon name="archive"></ui-icon>
+            <span>暂无待授权账号；导入失败的账号会自动暂存在这里，可用「重试」再次登录。</span>
+          </div>
+          <div class="overflow-auto" style="max-height: 320px" x-show="pending.items.length">
+            <table class="table table-sm">
+              <thead><tr><th>邮箱</th><th>状态</th><th>错误</th><th>操作</th></tr></thead>
+              <tbody>
+                <template x-for="row in pending.items" :key="row.id">
+                  <tr>
+                    <td class="mono" x-text="row.email"></td>
+                    <td><span class="badge badge-sm" :class="row.state === 'auth_failed' ? 'badge-error' : 'badge-warning'" x-text="row.state"></span></td>
+                    <td class="text-xs" x-text="row.lastError || '—'"></td>
+                    <td>
+                      <div class="row row-xs">
+                        <button type="button" class="btn btn-ghost btn-xs" :disabled="pending.busy" @click="authorizePending(row.id)">重试</button>
+                        <button type="button" class="btn btn-ghost btn-xs text-danger" :disabled="pending.busy" @click="deletePending(row.id)">删除</button>
+                      </div>
+                    </td>
+                  </tr>
+                </template>
+              </tbody>
+            </table>
+          </div>
+          <div class="modal-action">
+            <button type="button" class="btn btn-sm" @click="pending.open = false">关闭</button>
+            <button type="button" class="btn btn-sm btn-primary" :disabled="pending.busy || !pending.items.length" @click="authorizeAllPending()"><span class="loading loading-spinner loading-xs" x-show="pending.busy"></span>全部重试</button>
           </div>
         </div>
         <form method="dialog" class="modal-backdrop"><button>关闭</button></form>
