@@ -1,0 +1,6 @@
+#!/bin/sh
+# 回滚到指定 tag：PREV_IMAGE='ghcr.io/<account>/<repo>:v2.1.0' sh rollback.sh.example
+set -eu
+: "${CHATGPT2API_AUTH_KEY:?需要设置 CHATGPT2API_AUTH_KEY}"
+: "${PREV_IMAGE:?需要设置 PREV_IMAGE}"
+IMAGE="$PREV_IMAGE" exec "$(dirname "$0")/run.sh.example"

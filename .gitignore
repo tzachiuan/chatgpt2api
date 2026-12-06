@@ -26,3 +26,7 @@ debug
 .claude
 artifacts
 .DS_Store
+# 本分支自定义：构建产物与加密暂存
+.build/
+pending-credentials.enc.json
+deploy/*.local.sh

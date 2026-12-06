@@ -1,0 +1,14 @@
+services:
+  app:
+    image: ghcr.io/<account>/<repo>:v2.1.0-emailimport.1
+    container_name: app
+    restart: unless-stopped
+    ports:
+      - "127.0.0.1:5000:80"
+    environment:
+      CHATGPT2API_AUTH_KEY: ${CHATGPT2API_AUTH_KEY:?set in .env or shell}
+      PORT: "80"
+      TZ: Asia/Shanghai
+    volumes:
+      - ./data:/app/data
+      - ./config.yaml:/app/config.yaml
