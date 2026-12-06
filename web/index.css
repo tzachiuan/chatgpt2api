@@ -561,6 +561,11 @@ ui-icon.icon-lg {
   overflow-y: hidden;
 }
 
+.table-wrap.table-scroll {
+  max-height: 260px;
+  overflow-y: auto;
+}
+
 .table {
   font-size: var(--text-sm);
 }
@@ -1290,6 +1295,17 @@ ui-icon.login-logo {
 }
 
 /* ---------- 号池 ---------- */
+.option-grid {
+  display: grid;
+  grid-template-columns: repeat(2, minmax(0, 1fr));
+}
+
+@media (max-width: 720px) {
+  .option-grid {
+    grid-template-columns: 1fr;
+  }
+}
+
 .option-card {
   display: flex;
   align-items: center;

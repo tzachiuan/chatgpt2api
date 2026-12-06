@@ -1224,6 +1224,44 @@ Alpine.data("accounts", () => {
       }
     },
 
+    errorLabel(code) {
+      const value = String(code || "");
+      const exact = {
+        line_invalid_separator: "行格式不正确",
+        email_invalid: "邮箱格式不正确",
+        password_invalid: "密码格式不正确",
+        totp_invalid: "2FA 密钥格式不正确",
+        totp_invalid_base32: "2FA 密钥不是有效 Base32",
+        fourth_unknown: "第四段无法识别",
+        fifth_unknown: "第五段无法识别",
+        mfa_requires_totp: "该账号需要 2FA 密钥",
+        mfa_challenge_no_factor_id: "无法获取 2FA 校验参数",
+        invalid_password: "密码错误",
+        invalid_state: "登录会话失效",
+        unsupported_country_region_territory: "地区不受支持",
+        token_expired_and_relogin_failed: "令牌过期且重新登录失败",
+        duplicate_in_batch: "批内重复",
+        skipped_after_abort: "已中止，未处理",
+        network: "网络错误",
+        add_failed: "写入号池失败",
+        database_error: "数据库错误",
+        empty_access_token: "未取到 access_token",
+      };
+      if (exact[value]) return exact[value];
+      if (value.startsWith("password_verify_failed_")) return `密码校验被拒（${value.slice(-3)}）`;
+      if (value.startsWith("token_exchange_failed_")) return `令牌交换失败（${value.slice(-3)}）`;
+      if (value.startsWith("sentinel")) return "风控参数生成失败";
+      return value;
+    },
+
+    sourceLabel(source) {
+      return { login: "密码登录", cached_token: "复用令牌", token_then_login: "令牌+登录" }[source] || source;
+    },
+
+    pendingStateLabel(state) {
+      return { pending_auth: "待授权", auth_failed: "授权失败" }[state] || state;
+    },
+
     get emailLineCount() {
       return this.imp.emailText.split(/\r?\n/).filter((line) => line.trim()).length;
     },
