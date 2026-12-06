@@ -92,6 +92,19 @@ GitHub 仓库 → **Settings → Actions → General**：
 
 不设置的话，CI 构建完推镜像会报 `403 permission_denied`。
 
+**另一个 fork 特有的坑**：刚 fork 完时，`Actions` 页面里可能一个工作流都没有（API `actions/workflows` 返回 `total_count: 0`），此时推 tag 不会触发构建。处理方式二选一：
+
+- 网页：进入 fork 的 **Actions** 标签页，点 “I understand my workflows, go ahead and enable them”；
+- 命令行：
+
+```bash
+gh api -X PUT repos/<你>/<项目>/actions/permissions -F enabled=false
+gh api -X PUT repos/<你>/<项目>/actions/permissions -F enabled=true -f allowed_actions=all
+# 然后重新触发：删掉远端 tag 再推一次
+git push origin :refs/tags/<tag>
+git push origin <tag>
+```
+
 ## 7. 打标签并推送（触发构建）
 
 ```bash
