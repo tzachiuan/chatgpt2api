@@ -4,6 +4,7 @@ import (
 	"context"
 	"errors"
 	"fmt"
+	"log"
 	"sort"
 	"strings"
 	"time"
@@ -92,7 +93,12 @@ func (s *EmailImportService) Import(ctx context.Context, text string, stopAfter 
 
 // importCredential 处理单条凭据：有效 token 优先，其次密码----2FA登录。
 func (s *EmailImportService) importCredential(ctx context.Context, item Credential) LineResult {
+	started := time.Now()
 	result := LineResult{Line: item.Line, Email: maskEmail(item.Email)}
+	defer func() {
+		log.Printf("[email-import] line=%d email=%s ok=%v source=%s state=%s error=%s elapsed=%s",
+			result.Line, result.Email, result.OK, result.Source, result.State, result.Error, time.Since(started).Round(time.Millisecond))
+	}()
 	if item.Duplicate {
 		result.Error = "duplicate_in_batch"
 		return result

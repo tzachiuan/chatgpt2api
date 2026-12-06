@@ -10,6 +10,7 @@ import (
 	"fmt"
 	"hash/crc32"
 	"io"
+	"log"
 	"net/url"
 	"strings"
 	"time"
@@ -165,6 +166,7 @@ func (s *CredLoginService) Login(ctx context.Context, in CredLoginInput) (CredLo
 		return CredLoginResult{}, loginError(fmt.Sprintf("authorize_failed_%d", response.StatusCode), "")
 	}
 
+	sentinelState := "ok"
 	passwordHeaders := loginHeaders(spec.Version, deviceID)
 	passwordHeaders["referer"] = openAIAuthBase + "/email-verification"
 	if token, sc, sentinelErr := buildSentinelToken(client, deviceID, "password_verify", userAgent); sentinelErr == nil {
@@ -172,6 +174,8 @@ func (s *CredLoginService) Login(ctx context.Context, in CredLoginInput) (CredLo
 		if sc != "" {
 			setSentinelCookie(client, sc)
 		}
+	} else {
+		sentinelState = "failed:" + sentinelErr.Error()
 	}
 	body, _ := json.Marshal(map[string]string{"password": in.Password})
 	response, payload, err := doRequest(client, fhttp.MethodPost, openAIAuthBase+"/api/accounts/password/verify", body, passwordHeaders)
@@ -180,12 +184,16 @@ func (s *CredLoginService) Login(ctx context.Context, in CredLoginInput) (CredLo
 	}
 	var decoded authResponse
 	json.Unmarshal(payload, &decoded)
+	log.Printf("[cred-login] profile=%s device=%s sentinel=%s password_verify=%d page=%s",
+		spec.Name, shortDeviceID(deviceID), sentinelState, response.StatusCode, decoded.Page.Type)
 	if response.StatusCode != 200 {
 		return CredLoginResult{}, mapAuthError(response.StatusCode, decoded, payload)
 	}
 
 	code := codeFromContinueURL(decoded.ContinueURL)
+	mfaUsed := false
 	if code == "" && decoded.Page.Type == "mfa_challenge" {
+		mfaUsed = true
 		factorID := decoded.Page.Payload.FactorID
 		if factorID == "" && len(decoded.Page.Payload.Factors) > 0 {
 			factorID = decoded.Page.Payload.Factors[0].ID
@@ -239,6 +247,7 @@ func (s *CredLoginService) Login(ctx context.Context, in CredLoginInput) (CredLo
 		"code":          code,
 		"redirect_uri":  openAIRedirectURI,
 	})
+	log.Printf("[cred-login] profile=%s device=%s mfa=%v code=obtained", spec.Name, shortDeviceID(deviceID), mfaUsed)
 	response, payload, err = doRequest(client, fhttp.MethodPost, openAIAuthBase+"/api/accounts/oauth/token", exchangeBody, tokenHeaders(spec.Version))
 	if err != nil {
 		return CredLoginResult{}, loginError("network", err.Error())
@@ -261,6 +270,13 @@ func (s *CredLoginService) Login(ctx context.Context, in CredLoginInput) (CredLo
 		ProfileName:  spec.Name,
 		ExpiresIn:    tokens.ExpiresIn,
 	}, nil
+}
+
+func shortDeviceID(deviceID string) string {
+	if len(deviceID) <= 8 {
+		return deviceID
+	}
+	return deviceID[:8]
 }
 
 func mapAuthError(status int, decoded authResponse, payload []byte) error {
