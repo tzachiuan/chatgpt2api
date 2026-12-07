@@ -9,7 +9,7 @@
 |---|---|---|
 | Fork | 把别人的仓库复制一份到你账号下，可以随便改 | `basketikun/<项目>` → `<你>/<项目>` |
 | remote | 本地仓库记住的「远端地址」 | 上游叫 `upstream`，你的 fork 叫 `origin` |
-| branch | 一条独立的修改线 | `custom/email-import` |
+| branch | 一条独立的修改线 | `dev` |
 | tag | 给某个提交起个版本名，**打 tag 会触发 CI** | `v2.1.0-emailimport.1` |
 | Actions | GitHub 的自动构建机器人 | push tag 后自动编译并推镜像 |
 | GHCR | GitHub 的镜像仓库 | `ghcr.io/<你>/<项目>:<tag>` |
@@ -78,7 +78,7 @@ git remote -v
 ## 5. 推送分支
 
 ```bash
-git push -u origin custom/email-import
+git push -u origin dev
 ```
 
 成功后网页上能看到该分支。
@@ -181,9 +181,9 @@ gh release create v2.1.0-emailimport.1 \
 
 ```bash
 git fetch upstream --tags
-git checkout custom/email-import
+git checkout dev
 git rebase v2.2.0                 # 有冲突会停下来，解决后 git rebase --continue
-git push -f origin custom/email-import
+git push -f origin dev
 git tag -a v2.2.0-emailimport.1 -m "rebase onto v2.2.0"
 git push origin v2.2.0-emailimport.1
 ```
@@ -194,7 +194,7 @@ git push origin v2.2.0-emailimport.1
 |---|---|---|
 | `Permission denied (publickey)` | 用 SSH 地址但没配密钥 | 改用 HTTPS 地址，或按 §1 登录 |
 | `remote: Permission to ... denied` | 登录的账号不是仓库主人 / token 无 repo 权限 | `gh auth status` 检查账号；重新登录 |
-| `! [rejected] (non-fast-forward)` | 之前推过，rebase 后历史变了 | `git push -f origin custom/email-import` |
+| `! [rejected] (non-fast-forward)` | 之前推过，rebase 后历史变了 | `git push -f origin dev` |
 | `tag already exists` | 本地/远端已有同名 tag | `git tag -d <tag>`；远端 `git push origin :refs/tags/<tag>` |
 | Actions 不运行 | fork 的 Actions 未启用 | Settings → Actions 启用 |
 | CI 报 `403 permission_denied` | Workflow permissions 为只读 | 见 §6 |

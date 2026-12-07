@@ -8,7 +8,7 @@
 
 | 名称 | 用途 |
 |---|---|
-| `custom/email-import` | 长期维护分支，承载定制功能 |
+| `dev` | 长期维护分支，承载定制功能 |
 | `v2.1.0-emailimport.N` | 发布标签，触发 CI 构建 GHCR 镜像 |
 
 ## 首次推送
@@ -17,7 +17,7 @@
 git remote rename origin upstream
 git remote add origin git@github.com:<your-account>/<repo>.git
 git fetch upstream --tags
-git push -u origin custom/email-import
+git push -u origin dev
 git tag -a v2.1.0-emailimport.1 -m "email/password + TOTP batch import"
 git push origin v2.1.0-emailimport.1
 ```
@@ -26,9 +26,9 @@ git push origin v2.1.0-emailimport.1
 
 ```bash
 git fetch upstream --tags
-git checkout custom/email-import
+git checkout dev
 git rebase v2.2.0            # 解决冲突
-git push -f origin custom/email-import
+git push -f origin dev
 git tag -a v2.2.0-emailimport.1 -m "rebase onto v2.2.0"
 git push origin v2.2.0-emailimport.1
 ```
