@@ -24,10 +24,25 @@ git push origin v2.1.0-emailimport.1
 
 ## 跟进上游新版
 
+### 推荐：一条命令
+
+```bash
+git checkout dev
+sh scripts/upgrade.sh v2.2.0        # 拉标签→备份→rebase→编译测试→强推→打tag→等CI
+```
+
+- 只演练不推送：`DRY_RUN=1 sh scripts/upgrade.sh v2.2.0`
+- 看有哪些新版本：`sh scripts/upgrade.sh`
+- 冲突时脚本会停下并提示；放弃用 `git rebase --abort` + `git reset --hard <备份分支>`
+- 跑完后切现网：`IMG="ghcr.io/<账号>/<仓库>:<新tag>" sh ../scripts/run.sh`
+
+### 手动等价步骤
+
 ```bash
 git fetch upstream --tags
 git checkout dev
-git rebase v2.2.0            # 解决冲突
+git rebase v2.2.0
+GOFLAGS=-mod=mod go test ./internal/... -count=1
 git push -f origin dev
 git tag -a v2.2.0-emailimport.1 -m "rebase onto v2.2.0"
 git push origin v2.2.0-emailimport.1

@@ -179,6 +179,15 @@ gh release create v2.1.0-emailimport.1 \
 
 ## 11. 以后跟进上游新版
 
+最快的方式是仓库自带的脚本（会自动备份、编译、测试、推分支、打标签并等 CI）：
+
+```bash
+git checkout dev
+sh scripts/upgrade.sh v2.2.0
+```
+
+手动步骤（等价）：
+
 ```bash
 git fetch upstream --tags
 git checkout dev
